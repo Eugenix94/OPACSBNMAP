@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPAC SBN - Mappa Interattiva delle Biblioteche Italiane</title>
+    
+    <!-- Cache busting meta tags -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Leaflet MarkerCluster CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
+    
+    <!-- Custom CSS -->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            line-height: 1.6;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%);
+            color: white;
+            padding: 1.5rem 1rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="20" cy="20" r="2" fill="white" opacity="0.1"/><circle cx="80" cy="80" r="2" fill="white" opacity="0.1"/><circle cx="50" cy="50" r="1" fill="white" opacity="0.1"/></svg>');
+            pointer-events: none;
+        }
+        
+        .header-content {
+            position: relative;
+            z-index: 1;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header h1 {
+            text-align: center;
+            font-size: clamp(1.5rem, 4vw, 2.5rem);
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .header p {
+            text-align: center;
+            font-size: clamp(0.9rem, 2.5vw, 1.2rem);
+            opacity: 0.95;
+            font-weight: 300;
+        }
+        
+        .container {
+            display: flex;
+            height: calc(100vh - 140px);
+            min-height: 600px;
+            max-width: 1920px;
+            margin: 0 auto;
+            position: relative;
+        }
+        
+        .sidebar {
+            width: 420px;
+            min-width: 320px;
+            background: white;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            z-index: 1000;
+            position: relative;
+            border-radius: 0 8px 8px 0;
+            transition: transform 0.3s ease;
+        }
+        
+        .sidebar-toggle {
+            display: none;
+            position: fixed;
+            top: 160px;
+            left: 20px;
+            z-index: 1001;
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 15px;
+            border-radius: 50%;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s ease;
+        }
+        
+        .sidebar-toggle:hover {
+            background: #2980b9;
+            transform: scale(1.1);
+        }
+        
+        .search-section {
+            padding: 2rem;
+            border-bottom: 1px solid #e9ecef;
+            background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        }
+        
+        .search-section h3 {
+            color: #2c3e50;
+            margin-bottom: 1.5rem;
+            font-size: 1.3rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .search-form {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        
+        .form-group label {
+            color: #495057;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .form-group input,
+        .form-group select {
+            padding: 12px 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            background: white;
+            color: #495057;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+            transform: translateY(-1px);
+        }
+        
+        .form-group input::placeholder {
+            color: #adb5bd;
+            font-style: italic;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            justify-content: center;
+            min-height: 44px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+            color: white;
+            box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+        }
+        
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #2980b9 0%, #1f5f8b 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(52, 152, 219, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background: #545b62;
+            transform: translateY(-1px);
+        }
+        
+        .form-group input,
+        .form-group select {
+            padding: 0.8rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+        
+        .btn {
+            padding: 0.8rem 1.5rem;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(52, 152, 219, 0.3);
+        }
+        
+        .btn-secondary {
+            background: #95a5a6;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background: #7f8c8d;
+        }
+        
+        .search-results {
+            padding: 1rem;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .result-item {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .result-item:hover {
+            background: #e3f2fd;
+            border-color: #3498db;
+            transform: translateY(-1px);
+        }
+        
+        .result-title {
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 0.5rem;
+        }
+        
+        .result-author {
+            color: #555;
+            font-style: italic;
+            margin-bottom: 0.5rem;
+        }
+        
+        .result-libraries {
+            font-size: 0.9rem;
+            color: #777;
+        }
+        
+        .library-filters {
+            padding: 1.5rem;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        .map-container {
+            flex: 1;
+            position: relative;
+            height: 100%;
+            min-height: 500px;
+        }
+        
+        #map {
+            height: 100%;
+            width: 100%;
+            min-height: 500px;
+            background-color: #e0e6ed;
+            z-index: 1;
+        }
+        
+        /* Ensure Leaflet map displays correctly */
+        .leaflet-container {
+            height: 100% !important;
+            width: 100% !important;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 2rem;
+            color: #666;
+        }
+        
+        .loading.show {
+            display: block;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .library-popup {
+            max-width: 300px;
+        }
+        
+        .library-popup h4 {
+            color: #2c3e50;
+            margin-bottom: 0.5rem;
+        }
+        
+        .library-popup .address {
+            color: #666;
+            font-size: 0.9rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .library-popup .contacts {
+            font-size: 0.8rem;
+            color: #777;
+        }
+        
+        .error-message {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            border-radius: 6px;
+            padding: 1rem;
+            margin: 1rem;
+        }
+        
+        .stats-panel {
+            background: white;
+            margin: 1rem;
+            padding: 1rem;
+            border-radius: 6px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .stats-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stats-value {
+            font-weight: 600;
+            color: #3498db;
+        }
+        
+        #mapLoading {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            z-index: 1000;
+            text-align: center;
+        }
+        
+        #mapLoading .spinner {
+            margin-bottom: 10px;
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            .sidebar {
+                width: 350px;
+                min-width: 280px;
+            }
+            
+            .header h1 {
+                font-size: 1.8rem;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+                height: auto;
+                min-height: calc(100vh - 140px);
+            }
+            
+            .sidebar {
+                width: 100%;
+                min-width: unset;
+                max-height: 50vh;
+                border-radius: 0;
+                order: 2;
+                box-shadow: 0 -4px 20px rgba(0,0,0,0.1);
+            }
+            
+            .sidebar-toggle {
+                display: block;
+            }
+            
+            .sidebar.collapsed {
+                transform: translateX(-100%);
+            }
+            
+            .map-container {
+                order: 1;
+                height: 50vh;
+                min-height: 300px;
+            }
+            
+            .search-section {
+                padding: 1.5rem;
+            }
+            
+            .button-group {
+                flex-direction: column;
+            }
+            
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+            
+            .header {
+                padding: 1rem;
+            }
+            
+            .header h1 {
+                font-size: 1.5rem;
+            }
+            
+            .header p {
+                font-size: 0.95rem;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .search-section {
+                padding: 1rem;
+            }
+            
+            .form-group input,
+            .form-group select {
+                padding: 10px 14px;
+                font-size: 16px; /* Prevents zoom on iOS */
+            }
+            
+            .container {
+                height: auto;
+            }
+            
+            .map-container {
+                height: 40vh;
+                min-height: 250px;
+            }
+            
+            .header {
+                padding: 0.75rem;
+            }
+            
+            .sidebar {
+                max-height: 60vh;
+            }
+        }
+        
+        /* Accessibility improvements */
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+        
+        /* Loading animations */
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .loading {
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        /* Notification system */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 16px 20px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            z-index: 10000;
+            max-width: 400px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            transform: translateX(400px);
+            transition: all 0.3s ease;
+        }
+        
+        .notification.show {
+            transform: translateX(0);
+        }
+        
+        .notification.success {
+            background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+        }
+        
+        .notification.error {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+        
+        .notification.info {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+        }
+        
+        /* Enhanced form styling */
+        .form-group.active input,
+        .form-group.active select {
+            border-color: #3498db;
+            background: #f8f9ff;
+        }
+        
+        .search-results-indicator {
+            background: linear-gradient(135deg, #e8f5e8 0%, #f0f8f0 100%);
+            border: 1px solid #27ae60;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 10px;
+            color: #27ae60;
+            font-weight: 500;
+            text-align: center;
+            display: none;
+        }
+        
+        /* Dark mode support */
+        @media (prefers-color-scheme: dark) {
+            body {
+                background-color: #1a1a1a;
+                color: #e0e0e0;
+            }
+            
+            .sidebar {
+                background: #2d2d2d;
+                color: #e0e0e0;
+            }
+            
+            .search-section {
+                background: linear-gradient(135deg, #2d2d2d 0%, #333333 100%);
+                border-bottom-color: #404040;
+            }
+            
+            .form-group input,
+            .form-group select {
+                background: #3d3d3d;
+                border-color: #505050;
+                color: #e0e0e0;
+            }
+            
+            .form-group input:focus,
+            .form-group select:focus {
+                border-color: #4a9eff;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <h1>🏛️ OPAC SBN - Mappa Interattiva</h1>
+            <p>Cerca libri e scopri le biblioteche italiane che li possiedono</p>
+        </div>
+    </header>
+    
+    <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+        ☰
+    </button>
+    
+    <div class="container">
+        <aside class="sidebar" id="sidebar">
+            <!-- Book Search Section -->
+            <div class="search-section">
+                <h3>� Ricerca Opere per Autore</h3>
+                
+                <form class="search-form" id="bookSearchForm">
+                    <div class="form-group">
+                        <label for="bookQuery">Cerca per autore o titolo</label>
+                        <input type="text" id="bookQuery" placeholder="Inserisci autore o titolo (es. Dante, Divina Commedia...)">
+                    </div>
+                    <div class="form-group">
+                        <label for="searchType">Tipo di ricerca</label>
+                        <select id="searchType">
+                            <option value="author">Autore</option>
+                            <option value="title">Titolo</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <button type="submit" class="btn btn-primary">🔍 Cerca Opere</button>
+                    </div>
+                </form>
+                
+                <div class="loading" id="bookLoading">
+                    <div class="spinner"></div>
+                    Ricerca in corso...
+                </div>
+                
+                <div class="search-results" id="bookResults"></div>
+            </div>
+            
+            <!-- Library Filters Section -->
+            <div class="library-filters">
+                <h3>🗺️ Filtra Biblioteche</h3>
+                <p style="font-size: 0.9rem; color: #666; margin-bottom: 1rem;">
+                    <strong>Filtra le biblioteche sulla mappa</strong><br>
+                    <em>Funziona offline - non richiede connessione esterna</em>
+                </p>
+                <form class="search-form" id="libraryFilterForm">
+                    <div class="form-group">
+                        <label for="libraryQuery">Nome biblioteca o città</label>
+                        <input type="text" id="libraryQuery" placeholder="Cerca biblioteche...">
+                    </div>
+                    <div class="form-group">
+                        <label for="regionFilter">Regione</label>
+                        <select id="regionFilter">
+                            <option value="">Tutte le regioni</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="provinceFilter">Provincia</label>
+                        <select id="provinceFilter">
+                            <option value="">Tutte le province</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="typeFilter">Tipo biblioteca</label>
+                        <select id="typeFilter">
+                            <option value="">Tutti i tipi</option>
+                            <option value="pubblica">Pubblica</option>
+                            <option value="universitaria">Universitaria</option>
+                            <option value="specializzata">Specializzata</option>
+                            <option value="scolastica">Scolastica</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Filtra Mappa</button>
+                    <button type="button" class="btn btn-secondary" id="clearFilters">Rimuovi Filtri</button>
+                    <button type="button" class="btn btn-primary" id="showAllLibraries">Mostra Tutte</button>
+                </form>
+            </div>
+            
+            <!-- Statistics Panel -->
+            <div class="stats-panel" id="statsPanel">
+                <h4>📊 Statistiche</h4>
+                <div class="stats-item">
+                    <span>Biblioteche visualizzate:</span>
+                    <span class="stats-value" id="visibleLibrariesCount">0</span>
+                </div>
+                <div class="stats-item">
+                    <span>Totale biblioteche:</span>
+                    <span class="stats-value" id="totalLibrariesCount">0</span>
+                </div>
+                <div class="stats-item">
+                    <span>Ultima ricerca:</span>
+                    <span class="stats-value" id="lastSearchResults">-</span>
+                </div>
+            </div>
+        </aside>
+        
+        <main class="map-container">
+            <div id="map"></div>
+            
+            <!-- Loading indicator -->
+            <div id="mapLoading">
+                <div>
+                    <div class="spinner"></div>
+                    <div id="loadingProgress">Caricamento mappa...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Leaflet MarkerCluster JavaScript -->
+    <script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+    
+    <!-- Error handling (robust) -->
+    <script>
+        window.addEventListener('error', function(e) {
+            try {
+                const message = (e && (e.message || (e.error && e.error.message))) || 'Unknown error';
+                const source = (e && (e.filename || (e.error && e.error.fileName))) || '';
+                const lineno = (e && e.lineno) || (e && e.error && e.error.lineNumber) || '';
+                console.error('JavaScript Error captured:', { message, source, lineno, error: e && e.error });
+                // Avoid using alert() here to prevent recursive errors or blocking behavior in the UI
+            } catch (handlerErr) {
+                // If error handler itself fails, log safely
+                try { console.error('Error in global error handler:', handlerErr); } catch (ignore) {}
+            }
+        });
+
+        window.addEventListener('unhandledrejection', function(e) {
+            try {
+                const reason = (e && (e.reason || e.detail)) || 'Unknown rejection reason';
+                console.error('Unhandled Promise Rejection captured:', reason);
+            } catch (handlerErr) {
+                try { console.error('Error in rejection handler:', handlerErr); } catch (ignore) {}
+            }
+        });
+    </script>
+    
+    <!-- Custom JavaScript -->
+    <script>
+        // Global variables
+        let map;
+        let librariesData = [];
+        let currentMarkers = [];
+        let allLibrariesData = [];
+        let markerClusterGroup;
+        let isLoading = false;
+    // When true, searches automatically filter the map and we hide the manual "click to filter" prompt
+    const AUTO_FILTER_ON_SEARCH = true;
+        
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM loaded, initializing application...');
+            try {
+                initializeMap();
+                loadLibraries(); // This will call setupEventListeners after data is loaded
+                console.log('Application initialized successfully');
+            } catch (error) {
+                console.error('Error initializing application:', error);
+                showError('Errore nell\'inizializzazione dell\'applicazione: ' + error.message);
+            }
+        });
+        
+        // Minimal map initialization
+        function initializeMap() {
+            var mapContainer = document.getElementById('map');
+            if (!mapContainer) {
+                console.error('Map container not found!');
+                return;
+            }
+            // Set a fixed height if not already set
+            mapContainer.style.height = '500px';
+            // assign to both local `map` and `window.map` so other scripts can use either
+            map = L.map('map').setView([41.9028, 12.4964], 6); // Center on Italy
+            window.map = map;
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(window.map);
+
+            // Initialize marker cluster group so other functions can safely use it
+            try {
+                markerClusterGroup = L.markerClusterGroup();
+                map.addLayer(markerClusterGroup);
+            } catch (e) {
+                console.warn('Marker cluster plugin may not be available yet:', e.message);
+                markerClusterGroup = {
+                    clearLayers: function() {},
+                    addLayers: function() {},
+                    getBounds: function() { return map.getBounds(); }
+                };
+            }
+
+            // Small non-invasive smoke-test helper: call addSmokeMarker() in the console
+            window.addSmokeMarker = function() {
+                try {
+                    if (!map) return console.error('Map not initialized');
+                    if (!markerClusterGroup) return console.error('markerClusterGroup not initialized');
+                    const m = L.marker([41.9028, 12.4964]).bindPopup('Smoke marker - Roma');
+                    // prefer addLayer when available
+                    if (typeof markerClusterGroup.addLayer === 'function') {
+                        markerClusterGroup.addLayer(m);
+                    } else if (typeof markerClusterGroup.addLayers === 'function') {
+                        markerClusterGroup.addLayers([m]);
+                    }
+                    currentMarkers.push(m);
+                    map.setView([41.9028, 12.4964], 10);
+                    console.log('✅ Smoke marker added');
+                } catch (err) {
+                    console.error('Failed to add smoke marker:', err);
+                }
+            };
+        }
+        
+        // Load all libraries data with performance optimization
+        async function loadLibraries() {
+            if (isLoading) return;
+            isLoading = true;
+            
+            try {
+                console.log('Loading libraries...');
+                showLoadingIndicator(true);
+                
+                // Load minimal data first for faster initial display with cache busting
+                const response = await fetch('/api/libraries?minimal=true&t=' + new Date().getTime());
+                if (!response.ok) throw new Error('Failed to fetch libraries');
+                
+                allLibrariesData = await response.json();
+                librariesData = [...allLibrariesData];
+                
+                console.log(`Loaded ${allLibrariesData.length} libraries (minimal data)`);
+                console.log('Sample library:', allLibrariesData[0]);
+                
+                updateStatistics();
+                populateFilters();
+                displayLibrariesOnMap();
+                
+                // Setup event listeners AFTER data is loaded
+                console.log('📡 Setting up event listeners after data load...');
+                setupEventListeners();
+                
+            } catch (error) {
+                console.error('Error loading libraries:', error);
+                showError('Errore nel caricamento delle biblioteche: ' + error.message);
+            } finally {
+                isLoading = false;
+                showLoadingIndicator(false);
+            }
+        }
+        
+        // Display libraries as markers on the map with performance optimization
+        function displayLibrariesOnMap() {
+            console.log(`🗺️ DISPLAY ON MAP: Starting to display ${librariesData.length} libraries on map`);
+            showLoadingIndicator(true);
+            
+            // Defensive checks
+            if (!map) {
+                console.error('displayLibrariesOnMap called but map is not initialized');
+                showLoadingIndicator(false);
+                return;
+            }
+
+            if (!markerClusterGroup) {
+                console.warn('markerClusterGroup not initialized - creating a fallback cluster group');
+                try {
+                    markerClusterGroup = L.markerClusterGroup();
+                    map.addLayer(markerClusterGroup);
+                } catch (e) {
+                    markerClusterGroup = { clearLayers: () => {}, addLayers: () => {}, getBounds: () => map.getBounds() };
+                }
+            }
+
+            // Clear existing markers efficiently
+            console.log('🧹 Clearing existing markers from cluster group...');
+            markerClusterGroup.clearLayers();
+            currentMarkers = [];
+            console.log('✅ Markers cleared successfully');
+            
+            let validLibraries = 0;
+            let invalidLibraries = 0;
+            const markers = [];
+            
+            // Process libraries in batches to avoid blocking UI
+            const batchSize = 500;
+            let currentBatch = 0;
+            
+            function processBatch() {
+                const start = currentBatch * batchSize;
+                const end = Math.min(start + batchSize, librariesData.length);
+                
+                for (let i = start; i < end; i++) {
+                    const library = librariesData[i];
+                    
+                    if (library.latitudine && library.longitudine && 
+                        !isNaN(library.latitudine) && !isNaN(library.longitudine)) {
+                        
+                        const lat = parseFloat(library.latitudine);
+                        const lng = parseFloat(library.longitudine);
+                        
+                        // Check if coordinates are within Italy bounds (roughly)
+                        if (lat >= 35 && lat <= 47 && lng >= 6 && lng <= 19) {
+                            const marker = L.marker([lat, lng])
+                                .bindPopup(createLibraryPopup(library));
+                            
+                            // Attach library data to marker for later use
+                            marker.library = library;
+                            
+                            markers.push(marker);
+                            validLibraries++;
+                        } else {
+                            invalidLibraries++;
+                        }
+                    } else {
+                        invalidLibraries++;
+                    }
+                }
+                
+                // Add batch to cluster group
+                if (markers.length > 0) {
+                    markerClusterGroup.addLayers(markers);
+                    currentMarkers.push(...markers);
+                    markers.length = 0; // Clear the array
+                }
+                
+                currentBatch++;
+                
+                // Update progress
+                const progress = Math.round((end / librariesData.length) * 100);
+                updateLoadingProgress(progress);
+                
+                // Process next batch
+                if (end < librariesData.length) {
+                    // Use requestAnimationFrame for better performance
+                    requestAnimationFrame(processBatch);
+                } else {
+                    // Finished processing all batches
+                    console.log(`🎯 MAP UPDATE COMPLETE: Added ${validLibraries} valid markers, ${invalidLibraries} invalid coordinates`);
+                    console.log(`📍 Total markers now on map: ${currentMarkers.length}`);
+                    
+                    // Fit map to show all markers if there are any
+                    if (currentMarkers.length > 0) {
+                        console.log('🗺️ Fitting map bounds to show filtered markers');
+                        setTimeout(() => {
+                            map.fitBounds(markerClusterGroup.getBounds().pad(0.1));
+                        }, 100);
+                    } else {
+                        console.log('⚠️ No markers to display - centering on Italy');
+                        map.setView([41.9028, 12.4964], 6);
+                    }
+                    
+                    updateStatistics();
+                    showLoadingIndicator(false);
+                }
+            }
+            
+            // Start processing
+            processBatch();
+        }
+        
+        // Create popup content for library marker
+        function createLibraryPopup(library) {
+            const isil = library.codiceIsil || 'unknown';
+            return `
+                <div class="library-popup">
+                    <h4>${library.denominazione || 'Nome non disponibile'}</h4>
+                    <div class="address">
+                        📍 ${library.indirizzo || 'Indirizzo non disponibile'}<br>
+                        ${library.cap || ''} ${library.comune || 'Comune non disponibile'} (${library.provincia || ''})<br>
+                        ${library.regione || 'Regione non disponibile'}
+                    </div>
+                    <div class="contacts">
+                        ${library.tipologiaFunzionale ? `🏛️ ${library.tipologiaFunzionale}<br>` : ''}
+                        <small>ISIL: ${isil}</small><br>
+                        ${typeof library.score !== 'undefined' ? `<div style="margin-top:6px;"><strong>🔎 Score:</strong> ${Number(library.score).toFixed(1)}</div>` : ''}
+                        ${Array.isArray(library.sources) && library.sources.length > 0 ? `<div style="margin-top:6px;">${library.sources.map(s => `<span style=\"display:inline-block; padding:3px 6px; margin-right:6px; border-radius:4px; font-size:0.8em; background:#eef; color:#1a237e;\">${s}</span>`).join('')}</div>` : ''}
+                        ${isil !== 'unknown' ? `
+                            <button onclick="loadLibraryDetails('${isil}')" style="margin-top: 5px; padding: 3px 8px; font-size: 0.8em; background: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer;">
+                                Dettagli completi
+                            </button>
+                        ` : `
+                            <small style="color: #666; font-style: italic;">Dettagli non disponibili</small>
+                        `}
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Load detailed library information
+        async function loadLibraryDetails(isil) {
+            console.log('Loading details for ISIL:', isil);
+            
+            if (!isil || isil === 'unknown') {
+                alert('Codice ISIL non disponibile per questa biblioteca.');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/library/${encodeURIComponent(isil)}?t=${Date.now()}`);
+                console.log('Response status:', response.status);
+                
+                if (!response.ok) {
+                    if (response.status === 404) {
+                        throw new Error('Dettagli della biblioteca non trovati nel database.');
+                    } else {
+                        throw new Error(`Errore del server: ${response.status} ${response.statusText}`);
+                    }
+                }
+                
+                const library = await response.json();
+                console.log('Library details loaded:', library);
+                showLibraryDetailsModal(library);
+            } catch (error) {
+                console.error('Error loading library details:', error);
+                alert('Errore nel caricamento dei dettagli: ' + error.message);
+            }
+        }
+        
+        // Show library details in a modal
+        function showLibraryDetailsModal(library) {
+            const contacts = library.contatti || [];
+            const phone = contacts.find(c => c.tipo === 'telefono');
+            const email = contacts.find(c => c.tipo === 'e-mail');
+            const website = contacts.find(c => c.tipo === 'url');
+            
+            const modalContent = `
+                <div style="max-width: 500px; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+                    <h3>${library.denominazione}</h3>
+                    <div style="margin: 15px 0;">
+                        <strong>📍 Indirizzo:</strong><br>
+                        ${library.indirizzo}<br>
+                        ${library.cap} ${library.comune} (${library.provincia})<br>
+                        ${library.regione}
+                    </div>
+                    ${phone ? `<div><strong>📞 Telefono:</strong> ${phone.valore}</div>` : ''}
+                    ${email ? `<div><strong>📧 Email:</strong> ${email.valore}</div>` : ''}
+                    ${website ? `<div><strong>🌐 Sito web:</strong> <a href="${website.valore}" target="_blank">Visita sito</a></div>` : ''}
+                    <div style="margin-top: 15px;">
+                        <strong>🏛️ Tipo:</strong> ${library.tipologiaFunzionale || 'Non specificato'}
+                    </div>
+                    <button onclick="closeModal()" style="margin-top: 15px; padding: 8px 15px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                        Chiudi
+                    </button>
+                </div>
+            `;
+            
+            // Create modal overlay
+            const modal = document.createElement('div');
+            modal.id = 'libraryModal';
+            modal.style.cssText = `
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: rgba(0,0,0,0.5);
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                z-index: 10000;
+            `;
+            modal.innerHTML = modalContent;
+            
+            // Close modal when clicking outside
+            modal.addEventListener('click', function(e) {
+                if (e.target === modal) {
+                    closeModal();
+                }
+            });
+            
+            document.body.appendChild(modal);
+        }
+        
+        function closeModal() {
+            const modal = document.getElementById('libraryModal');
+            if (modal) {
+                modal.remove();
+            }
+        }
+        
+        // Setup event listeners
+        function setupEventListeners() {
+            console.log('🔧 ===== SETUP EVENT LISTENERS =====');
+            
+            // Mobile sidebar toggle
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const sidebar = document.getElementById('sidebar');
+            if (sidebarToggle && sidebar) {
+                sidebarToggle.addEventListener('click', function() {
+                    sidebar.classList.toggle('collapsed');
+                    this.innerHTML = sidebar.classList.contains('collapsed') ? '📋' : '☰';
+                    this.setAttribute('aria-expanded', !sidebar.classList.contains('collapsed'));
+                });
+            }
+            
+            // Book search form
+            const bookSearchForm = document.getElementById('bookSearchForm');
+            if (bookSearchForm) {
+                bookSearchForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    await searchBooks();
+                });
+            }
+
+            // Auto-search while typing in the book query input (debounced)
+            // Assumption: start auto-search after 2 characters to reduce load; adjust threshold if needed.
+            const bookQueryInput = document.getElementById('bookQuery');
+            if (bookQueryInput) {
+                let bookInputTimeout = null;
+                bookQueryInput.addEventListener('input', function(e) {
+                    const q = (this.value || '').trim();
+                    // If empty, clear results and show all libraries when AUTO_FILTER_ON_SEARCH is enabled
+                    if (!q) {
+                        clearTimeout(bookInputTimeout);
+                        if (AUTO_FILTER_ON_SEARCH) {
+                            // reset map and clear results
+                            showAllLibraries();
+                            const br = document.getElementById('bookResults');
+                            if (br) br.innerHTML = '';
+                        }
+                        return;
+                    }
+
+                    // Require minimal characters to start auto-search (word-by-word behavior)
+                    const MIN_CHARS = 2;
+                    if (q.length < MIN_CHARS) {
+                        // still schedule a light UI update (no server call)
+                        clearTimeout(bookInputTimeout);
+                        bookInputTimeout = setTimeout(() => {
+                            // optional: show a subtle hint or do nothing
+                        }, 250);
+                        return;
+                    }
+
+                    // Debounce the actual search to avoid spamming the server
+                    clearTimeout(bookInputTimeout);
+                    bookInputTimeout = setTimeout(async () => {
+                        try {
+                            // Call searchBooks which will auto-filter map for first result when available
+                            await searchBooks();
+                        } catch (err) {
+                            console.warn('Auto searchBooks failed:', err);
+                        }
+                    }, 400); // 400ms debounce for typing
+                });
+            }
+            
+            // Region filter
+            const regionFilter = document.getElementById('regionFilter');
+            if (regionFilter) {
+                regionFilter.addEventListener('change', function() {
+                    console.log('Region filter changed:', this.value);
+                    updateProvinceFilter();
+                    filterLibraries();
+                });
+            }
+            
+            // Clear filters button
+            const clearFiltersBtn = document.getElementById('clearFilters');
+            if (clearFiltersBtn) {
+                clearFiltersBtn.addEventListener('click', function() {
+                    clearFilters();
+                });
+            }
+            
+            // Show all libraries button
+            const showAllBtn = document.getElementById('showAllLibraries');
+            if (showAllBtn) {
+                showAllBtn.addEventListener('click', function() {
+                    showAllLibraries();
+                });
+            }
+            
+            console.log('✅ Event listeners setup complete');
+        }
+
+        // Attach libraryQuery listeners safely (outside setupEventListeners scope)
+        (function attachLibraryQueryHandlers(){
+            const libraryQuery = document.getElementById('libraryQuery');
+            if (!libraryQuery) {
+                console.error('❌ libraryQuery element not found! Skipping library input handlers.');
+                const allInputs = document.querySelectorAll('input');
+                allInputs.forEach(input => {
+                    console.debug('  - Input found:', input.id, input.placeholder);
+                });
+                return;
+            }
+
+            // Keydown handler: Enter triggers filter, other keys schedule a quick filter
+            libraryQuery.addEventListener('keydown', function(e) {
+                // Keep this lightweight to avoid interrupting typing
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    filterLibraries();
+                    return false;
+                }
+
+                // tiny debounce via setTimeout for immediate UX
+                setTimeout(() => {
+                    filterLibraries();
+                }, 10);
+            });
+
+            // Manual test helper available from console
+            window.testLibraryFilter = function(testQuery = 'roma') {
+                const input = document.getElementById('libraryQuery');
+                if (input) {
+                    input.value = testQuery;
+                    filterLibraries();
+                } else {
+                    console.error('🧪 MANUAL TEST: Could not find libraryQuery input');
+                }
+            };
+
+            console.log('🧪 Added window.testLibraryFilter() function for quick tests');
+
+            // Lightweight smoke test (only if data already loaded)
+            setTimeout(() => {
+                if (window.allLibrariesData && window.allLibrariesData.length > 0) {
+                    console.log('🧪 Running quick library filter smoke test...');
+                    filterLibraries();
+                }
+            }, 1500);
+        })();
+            
+            const provinceFilter = document.getElementById('provinceFilter');
+            if (provinceFilter) {
+                provinceFilter.addEventListener('change', function() {
+                    console.log('Province filter changed:', this.value);
+                    filterLibraries();
+                });
+            }
+            
+            const typeFilter = document.getElementById('typeFilter');
+            if (typeFilter) {
+                typeFilter.addEventListener('change', function() {
+                    console.log('Type filter changed:', this.value);
+                    filterLibraries();
+                });
+            }
+            
+            // Test button
+            const testBtn = document.getElementById('testButton');
+            if (testBtn) {
+                testBtn.addEventListener('click', function() {
+                    alert('Click funziona! Il problema potrebbe essere con il caricamento dati.');
+                    console.log('Test button clicked - clicks are working!');
+                });
+            }
+            
+            console.log('Event listeners set up successfully');
+        
+        // Search books using Z39.50
+            async function searchBooks() {
+                    const query = document.getElementById('bookQuery').value.trim();
+                    const searchType = document.getElementById('searchType').value;
+                    if (!query) {
+                        alert('Inserisci un termine di ricerca');
+                        return;
+                    }
+                    // Only perform Z39.50 search for books/authors
+                    const loadingElement = document.getElementById('bookLoading');
+                    const resultsElement = document.getElementById('bookResults');
+                    loadingElement.classList.add('show');
+                    resultsElement.innerHTML = '';
+                    try {
+                        const response = await fetch('/api/z3950-search', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ query, searchType })
+                        });
+                        const results = await response.json();
+                        displayBookResults(results);
+                        // If records have library info, filter map to show those libraries
+                        if (results.records && results.records.length > 0) {
+                            const libraries = results.records
+                                .map(r => r.library)
+                                .filter(lib => lib && lib.latitudine && lib.longitudine);
+                            if (libraries.length > 0) {
+                                displayLibrariesOnMap(libraries);
+                                document.getElementById('lastSearchResults').textContent = `${libraries.length} biblioteche con l'opera trovata (Z39.50)`;
+                            } else {
+                                document.getElementById('lastSearchResults').textContent = `${results.records.length} risultati da OPAC SBN (nessuna biblioteca con coordinate)`;
+                            }
+                        } else {
+                            document.getElementById('lastSearchResults').textContent = 'Nessun risultato trovato';
+                        }
+                    } catch (error) {
+                        console.error('Z39.50 search error:', error);
+                        resultsElement.textContent = 'Errore nella ricerca Z39.50';
+                        document.getElementById('lastSearchResults').textContent = 'Errore nella ricerca';
+                    } finally {
+                        loadingElement.classList.remove('show');
+                    }
+            }
+        
+        // Display book search results
+            function displayBookResults(results) {
+                const resultsElement = document.getElementById('bookResults');
+                resultsElement.innerHTML = '';
+                if (!results.records || results.records.length === 0) {
+                    if (results.error) {
+                        const err = document.createElement('div');
+                        err.style.cssText = 'background: #f8d7da; border: 1px solid #f5c6cb; padding: 15px; margin-bottom: 10px; border-radius: 5px; color: #721c24;';
+                        err.innerHTML = `
+                            <strong>⚠️ Errore di ricerca:</strong><br>
+                            ${results.error}
+                            <br><br>
+                            <small>Suggerimenti:</small>
+                            <ul style="margin-top: 5px; padding-left: 20px;">
+                                <li>Verifica la connessione internet</li>
+                                <li>Riprova tra qualche minuto</li>
+                                <li>Prova con un termine di ricerca diverso</li>
+                            </ul>
+                        `;
+                        resultsElement.appendChild(err);
+                    } else {
+                        resultsElement.textContent = 'Nessun risultato trovato per questa ricerca.';
+                    }
+                    return;
+                }
+                const info = document.createElement('div');
+                info.style.cssText = 'background: #d4edda; border: 1px solid #c3e6cb; padding: 10px; margin-bottom: 10px; border-radius: 5px; font-size: 0.9em;';
+                info.innerHTML = '✅ <strong>Opere trovate</strong><br><small style="color: #2e7d32;">📚 Clicca su un\'opera per filtrare la mappa e mostrare le biblioteche che la possiedono</small>';
+                resultsElement.appendChild(info);
+                results.records.forEach(record => {
+                    const item = document.createElement('div');
+                    item.className = 'result-item';
+                    item.style.cursor = 'pointer';
+                    item.tabIndex = 0;
+                    item.innerHTML = `<div class='result-title'><strong>${record.title || ''}</strong></div>
+                        <div class='result-author'>${record.author || ''}</div>
+                        <div class='result-publisher'>${record.publisher || ''}</div>`;
+                    if (record.library) {
+                        item.innerHTML += `<div class='result-libraries'>
+                            <span>📍 <strong>${record.library.denominazione}</strong></span><br>
+                            <span>${record.library.indirizzo}, ${record.library.comune} (${record.library.provincia})</span><br>
+                            <span>ISIL: ${record.library.codiceIsil}</span>
+                        </div>`;
+                    }
+                        item.onclick = () => {
+                            // Find all libraries for this book in the results
+                            const allLibs = results.records
+                                .map(r => r.library)
+                                .filter(lib => lib && lib.latitudine && lib.longitudine);
+                            if (allLibs.length > 0) {
+                                displayLibrariesOnMap(allLibs);
+                            }
+                        };
+                    resultsElement.appendChild(item);
+                });
+            }
+        
+        // Show catalog of available books
+        async function showCatalog() {
+            const resultsElement = document.getElementById('bookResults');
+            
+            try {
+                resultsElement.innerHTML = '<p>Caricamento catalogo...</p>';
+                
+                const response = await fetch('/api/catalog?' + new Date().getTime()); // Cache busting
+                const catalog = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error('Errore nel caricamento del catalogo');
+                }
+                
+                displayCatalog(catalog);
+                
+            } catch (error) {
+                console.error('Catalog error:', error);
+                resultsElement.innerHTML = `
+                    <div style="background: #f8d7da; border: 1px solid #f5c6cb; padding: 15px; margin-bottom: 10px; border-radius: 5px; color: #721c24;">
+                        <strong>⚠️ Errore nel caricamento del catalogo:</strong><br>
+                        ${error.message}
+                    </div>
+                `;
+            }
+        }
+        
+        // Display catalog information
+        function displayCatalog(catalog) {
+            const resultsElement = document.getElementById('bookResults');
+            
+            let catalogHtml = `
+                <div style="background: #d1ecf1; border: 1px solid #bee5eb; padding: 15px; margin-bottom: 15px; border-radius: 5px;">
+                    <h4>📚 Catalogo OPAC SBN Disponibile</h4>
+                    <p><strong>Totale libri:</strong> ${catalog.totalBooks}</p>
+                    <p><strong>Totale autori:</strong> ${catalog.totalAuthors}</p>
+                </div>
+                
+                <div style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 10px; margin-bottom: 15px; border-radius: 5px;">
+                    <h5>💡 Suggerimenti per la ricerca:</h5>
+                    <ul style="margin-bottom: 0;">
+                        ${catalog.searchTips.map(tip => `<li>${tip}</li>`).join('')}
+                    </ul>
+                </div>
+                
+                <div style="background: #f8f9fa; border: 1px solid #dee2e6; padding: 15px; border-radius: 5px;">
+                    <h5>👥 Autori Disponibili:</h5>
+                    <div style="column-count: 2; column-gap: 20px;">
+            `;
+            
+            catalog.authors.forEach(author => {
+                const works = catalog.authorWorks[author];
+                catalogHtml += `
+                    <div style="break-inside: avoid; margin-bottom: 15px; padding: 10px; background: white; border-radius: 5px; border: 1px solid #e9ecef;">
+                        <strong style="color: #495057;">${author}</strong>
+                        <ul style="margin: 5px 0 0 0; padding-left: 20px; font-size: 0.9em;">
+                            ${works.map(work => `<li>${work.title} (${work.year})</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            });
+            
+            catalogHtml += `
+                    </div>
+                </div>
+                
+                <p style="text-align: center; margin-top: 15px; font-style: italic; color: #6c757d;">
+                    Clicca su un suggerimento o cerca direttamente un autore/titolo nel campo di ricerca sopra
+                </p>
+            `;
+            
+            resultsElement.innerHTML = catalogHtml;
+        }
+        
+        // Filter map to show libraries that likely have the selected book
+    async function filterMapForBook(subject, author, title) {
+            console.log('🔍 Filtering map for book:', { subject, author, title });
+            
+            // Show immediate feedback
+            showNotification(`🔍 Cercando biblioteche per "${title}" di ${author}...`, 'info', 2000);
+            
+            // Clear any existing highlighting
+            clearMapHighlights();
+            
+            // Call combined server endpoint that merges OPAC, local patrimonio, and heuristics
+            let relevantLibraries = [];
+            try {
+                const resp = await fetch('/api/combined-book-holdings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ author: author || '', title: title || '', subject: subject || '' })
+                });
+
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data && Array.isArray(data.libraries) && data.libraries.length > 0) {
+                        // Respect server-provided flags so we don't auto-apply heuristic-only results
+                        const hasOpacMatches = !!data.hasOpacMatches;
+                        const hasLocalMatches = !!data.hasLocalMatches;
+                        const hasHeuristicMatches = !!data.hasHeuristicMatches;
+
+                        relevantLibraries = data.libraries.map(lib => ({ library: lib, score: lib.score || 0, reasons: lib.sources || [] }));
+                        console.log('✔ Combined holdings found:', relevantLibraries.length, { hasOpacMatches, hasLocalMatches, hasHeuristicMatches });
+
+                        // If we only have heuristic matches (no OPAC/local), show suggestion and don't auto-apply
+                        if (!hasOpacMatches && !hasLocalMatches && hasHeuristicMatches) {
+                            console.log('Only heuristic matches found — presenting suggestion without changing the map');
+                            // Show the info UI with a button allowing the user to apply the heuristic filter explicitly
+                            showBookFilterInfo(relevantLibraries, title, author, { showApplyHeuristic: true });
+                            return;
+                        }
+                    } else {
+                        console.log('Combined endpoint returned no libraries, falling back to client heuristics');
+                        relevantLibraries = findRelevantLibrariesForBook(subject, author, title);
+                    }
+                } else {
+                    console.warn('Combined holdings endpoint failed with status', resp.status, '— falling back to client heuristics');
+                    relevantLibraries = findRelevantLibrariesForBook(subject, author, title);
+                }
+            } catch (err) {
+                console.warn('Error calling combined holdings endpoint:', err);
+                relevantLibraries = findRelevantLibrariesForBook(subject, author, title);
+            }
+
+            if (relevantLibraries.length === 0) {
+                showNotification('❌ Nessuna biblioteca trovata per questo tipo di libro.', 'error', 4000);
+                return;
+            }
+
+            // Filter the main library data to show only relevant libraries
+            console.log(`🎯 Using ${relevantLibraries.length} relevant libraries`);
+            librariesData = relevantLibraries.map(item => item.library);
+            
+            // Update the map to show only these libraries
+            displayLibrariesOnMap();
+            
+            // Show success notification
+            showNotification(`📚 Mappa filtrata: ${relevantLibraries.length} biblioteche specializzate`, 'success', 4000);
+            
+            // Show detailed information about the filter
+            showBookFilterInfo(relevantLibraries, title, author);
+            
+            // Scroll to results
+            const bookResults = document.getElementById('bookResults');
+            if (bookResults) {
+                bookResults.scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+        
+        // Show info about the book-based filtering
+        function showBookFilterInfo(relevantLibraries, title, author, opts = {}) {
+            const resultsElement = document.getElementById('bookResults');
+            const infoHtml = `
+                <div style="background: #d4edda; border: 1px solid #c3e6cb; padding: 15px; margin: 10px 0; border-radius: 5px;">
+                    <h5>🗺️ Mappa filtrata per: "${title}" di ${author}</h5>
+                    <p>La mappa ora mostra <strong>${relevantLibraries.length}</strong> biblioteche che probabilmente hanno quest'opera:</p>
+                    <div style="max-height: 200px; overflow-y: auto; margin: 10px 0;">
+                        ${relevantLibraries.slice(0, 10).map((item, index) => {
+                            const lib = item.library || item;
+                            const score = typeof item.score !== 'undefined' ? item.score : lib.score;
+                            const sources = item.reasons || lib.sources || lib.sources || [];
+                            return `
+                            <div style="margin: 5px 0; padding: 8px; background: white; border-radius: 3px; border-left: 3px solid #28a745;">
+                                <strong>${lib.denominazione || 'Nome non disponibile'}</strong>
+                                <br><small style="color: #666;">${lib.comune || 'Comune non disponibile'}, ${lib.provincia || 'Provincia non disponibile'}</small>
+                                ${lib.tipologiaFunzionale ? `<br><small style="color: #007bff;">📚 ${lib.tipologiaFunzionale}</small>` : ''}
+                                ${typeof score !== 'undefined' ? `<div style="margin-top:6px; font-size:0.9em; color:#444;">🔎 Score: <strong>${Number(score).toFixed(1)}</strong></div>` : ''}
+                                ${Array.isArray(sources) && sources.length > 0 ? `<div style="margin-top:6px;">${sources.map(s => `<span style=\"display:inline-block; padding:3px 6px; margin-right:6px; border-radius:4px; font-size:0.8em; background:#eef; color:#1a237e;\">${s}</span>`).join('')}</div>` : ''}
+                            </div>
+                        `
+                        }).join('')}
+                        ${relevantLibraries.length > 10 ? `<p style="text-align: center; font-style: italic; color: #666;">...e altre ${relevantLibraries.length - 10} biblioteche</p>` : ''}
+                    </div>
+                    <div style="margin-top: 15px;">
+                        <button onclick="showAllLibraries()" style="padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer; margin-right: 10px;">
+                            🗺️ Mostra tutte le biblioteche
+                        </button>
+                        ${opts.showApplyHeuristic ? `
+                        <button id="applyHeuristicBtn" style="padding: 8px 15px; background: #28a745; color: white; border: none; border-radius: 3px; cursor: pointer; margin-right: 10px;">
+                            ⚠️ Applica filtro euristico
+                        </button>
+                        ` : ''}
+                        <button onclick="document.getElementById('bookResults').innerHTML = ''" style="padding: 8px 15px; background: #6c757d; color: white; border: none; border-radius: 3px; cursor: pointer;">
+                            ❌ Chiudi
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            // Replace current results with filter info
+            resultsElement.innerHTML = infoHtml;
+
+            // If we rendered the apply heuristic button, attach handler
+            if (opts.showApplyHeuristic) {
+                const btn = document.getElementById('applyHeuristicBtn');
+                if (btn) {
+                    btn.addEventListener('click', () => applyHeuristicFilter(relevantLibraries));
+                }
+            }
+        }
+
+        // Explicitly apply a heuristic-derived filter (used when server returns only heuristic matches)
+        function applyHeuristicFilter(relevantLibraries) {
+            if (!Array.isArray(relevantLibraries) || relevantLibraries.length === 0) return;
+
+            librariesData = relevantLibraries.map(item => item.library || item);
+            displayLibrariesOnMap();
+            showNotification(`📚 Filtro euristico applicato: ${relevantLibraries.length} biblioteche mostrate`, 'success', 4000);
+            // Replace the results panel with a summary
+            const resultsElement = document.getElementById('bookResults');
+            resultsElement.innerHTML = `<div style="padding:10px;">Filtro euristico applicato. <button onclick="showAllLibraries()">Mostra tutte</button></div>`;
+        }
+        
+        // Show all libraries again
+        function showAllLibraries() {
+            librariesData = [...allLibrariesData];
+            displayLibrariesOnMap();
+            
+            const resultsElement = document.getElementById('bookResults');
+            resultsElement.innerHTML = `
+                <div style="background: #f8f9fa; border: 1px solid #dee2e6; padding: 15px; margin: 10px 0; border-radius: 5px;">
+                    <h5>🗺️ Tutte le biblioteche</h5>
+                    <p>La mappa ora mostra tutte le ${allLibrariesData.length} biblioteche italiane disponibili.</p>
+                    <button onclick="document.getElementById('bookResults').innerHTML = ''" style="padding: 8px 15px; background: #6c757d; color: white; border: none; border-radius: 3px; cursor: pointer; margin-top: 10px;">
+                        ❌ Chiudi
+                    </button>
+                </div>
+            `;
+        }
+        
+        // Highlight libraries that would likely have a specific book
+        function highlightLibrariesForBook(subject, author, title) {
+            console.log('Highlighting libraries for:', { subject, author, title });
+            
+            // Clear any existing highlights
+            clearMapHighlights();
+            
+            // Find libraries that would likely have this type of book
+            const relevantLibraries = findRelevantLibrariesForBook(subject, author, title);
+            
+            if (relevantLibraries.length === 0) {
+                alert('Nessuna biblioteca trovata per questo tipo di libro nella zona visibile della mappa.');
+                return;
+            }
+            
+            // Highlight the relevant libraries on the map
+            highlightLibrariesOnMap(relevantLibraries);
+            
+            // Show info about the highlighting
+            showLibraryHighlightInfo(relevantLibraries, title);
+        }
+        
+        // Find libraries that would likely have a specific book based on subject and type
+        function findRelevantLibrariesForBook(subject, author, title) {
+            console.log('🔍 Finding relevant libraries for:', { subject, author, title });
+            const relevantLibraries = [];
+            
+            // Use allLibrariesData instead of currentMarkers for complete search
+            if (!allLibrariesData || allLibrariesData.length === 0) {
+                console.warn('❌ No library data available for filtering');
+                return relevantLibraries;
+            }
+            
+            allLibrariesData.forEach(library => {
+                if (!library) return;
+                
+                let relevanceScore = 0;
+                let reasons = [];
+                
+                const libName = (library.denominazione || '').toLowerCase();
+                const libType = (library.tipologiaFunzionale || '').toLowerCase();
+                const authorLower = (author || '').toLowerCase();
+                const titleLower = (title || '').toLowerCase();
+                
+                // === PRIORITY SCORING SYSTEM ===
+                
+                // 1. National and Central Libraries (highest priority for classics)
+                if (libName.includes('nazionale') || libName.includes('central')) {
+                    relevanceScore += 15;
+                    reasons.push('Biblioteca nazionale/centrale');
+                }
+                
+                // 2. University Libraries (high priority for academic works)
+                if (libName.includes('universit') || libType.includes('universit')) {
+                    relevanceScore += 12;
+                    reasons.push('Biblioteca universitaria');
+                }
+                
+                // 3. State/Regional Libraries
+                if (libName.includes('statale') || libName.includes('regional')) {
+                    relevanceScore += 10;
+                    reasons.push('Biblioteca statale/regionale');
+                }
+                
+                // 4. Municipal/Public Libraries (good for general literature)
+                if (libName.includes('comunale') || libName.includes('civica') || libName.includes('pubblica')) {
+                    relevanceScore += 8;
+                    reasons.push('Biblioteca pubblica');
+                }
+                
+                // === SUBJECT-BASED MATCHING ===
+                if (subject) {
+                    const subjectLower = subject.toLowerCase();
+                    
+                    // Literature and Humanities
+                    if (subjectLower.includes('letteratura') || subjectLower.includes('poesia') || 
+                        subjectLower.includes('narrativa') || subjectLower.includes('umanistic')) {
+                        if (libName.includes('lettere') || libName.includes('umanistic') || 
+                            libName.includes('letteratura') || libName.includes('filolog')) {
+                            relevanceScore += 10;
+                            reasons.push('Specializzata in letteratura');
+                        }
+                    }
+                    
+                    // History
+                    if (subjectLower.includes('storia') || subjectLower.includes('storico')) {
+                        if (libName.includes('storia') || libName.includes('storica') || libName.includes('archivio')) {
+                            relevanceScore += 10;
+                            reasons.push('Specializzata in storia');
+                        }
+                    }
+                    
+                    // Philosophy
+                    if (subjectLower.includes('filosofia')) {
+                        if (libName.includes('filosofia') || libName.includes('filosofica')) {
+                            relevanceScore += 10;
+                            reasons.push('Specializzata in filosofia');
+                        }
+                    }
+                    
+                    // Sciences
+                    if (subjectLower.includes('scien') || subjectLower.includes('tecnic') || subjectLower.includes('matematic')) {
+                        if (libName.includes('scien') || libName.includes('tecnic') || libName.includes('politecnic')) {
+                            relevanceScore += 10;
+                            reasons.push('Specializzata in scienze');
+                        }
+                    }
+                }
+                
+                // === AUTHOR-BASED MATCHING ===
+                if (author) {
+                    // Italian classic authors - prefer libraries in relevant regions
+                    if (authorLower.includes('dante') || authorLower.includes('alighieri')) {
+                        if (library.regione === 'Toscana' || library.comune && library.comune.toLowerCase().includes('firenze')) {
+                            relevanceScore += 8;
+                            reasons.push('Autore toscano - biblioteca regionale');
+                        }
+                    }
+                    
+                    if (authorLower.includes('manzoni')) {
+                        if (library.regione === 'Lombardia' || library.comune && library.comune.toLowerCase().includes('milano')) {
+                            relevanceScore += 8;
+                            reasons.push('Autore lombardo - biblioteca regionale');
+                        }
+                    }
+                    
+                    if (authorLower.includes('boccaccio') || authorLower.includes('petrarca')) {
+                        if (library.regione === 'Toscana') {
+                            relevanceScore += 8;
+                            reasons.push('Autore toscano - biblioteca regionale');
+                        }
+                    }
+                    
+                    // Modern Italian authors
+                    if (authorLower.includes('calvino') || authorLower.includes('eco') || authorLower.includes('sciascia')) {
+                        if (libName.includes('contemporan') || libName.includes('modern')) {
+                            relevanceScore += 6;
+                            reasons.push('Letteratura contemporanea');
+                        }
+                    }
+                }
+                
+                // === TITLE-BASED MATCHING ===
+                if (title) {
+                    // Famous Italian works
+                    if (titleLower.includes('divina commedia') || titleLower.includes('inferno') || 
+                        titleLower.includes('purgatorio') || titleLower.includes('paradiso')) {
+                        if (library.regione === 'Toscana' || libName.includes('dant') || libName.includes('medieval')) {
+                            relevanceScore += 8;
+                            reasons.push('Opera dantesca - biblioteca specializzata');
+                        }
+                    }
+                    
+                    if (titleLower.includes('promessi sposi')) {
+                        if (library.regione === 'Lombardia' || libName.includes('manzoni') || libName.includes('romanticism')) {
+                            relevanceScore += 8;
+                            reasons.push('Opera manzoniana - biblioteca specializzata');
+                        }
+                    }
+                    
+                    if (titleLower.includes('decameron')) {
+                        if (library.regione === 'Toscana' || libName.includes('boccacc') || libName.includes('medieval')) {
+                            relevanceScore += 8;
+                            reasons.push('Opera boccaccesca - biblioteca specializzata');
+                        }
+                    }
+                }
+                
+                // === GENERAL QUALITY INDICATORS ===
+                
+                // Larger cities are more likely to have comprehensive collections
+                const bigCities = ['roma', 'milano', 'napoli', 'torino', 'palermo', 'genova', 'bologna', 'firenze', 'bari', 'catania', 'venezia'];
+                if (library.comune && bigCities.some(city => library.comune.toLowerCase().includes(city))) {
+                    relevanceScore += 5;
+                    reasons.push('Biblioteca in grande città');
+                }
+                
+                // Libraries with longer opening hours or special services
+                if (libName.includes('digitale') || libName.includes('servizi') || libName.includes('ricerca')) {
+                    relevanceScore += 3;
+                    reasons.push('Servizi specializzati');
+                }
+                
+                // Only include libraries with significant relevance
+                if (relevanceScore >= 5) {
+                    relevantLibraries.push({
+                        library: library,
+                        score: relevanceScore,
+                        reasons: reasons
+                    });
+                }
+            });
+            
+            // Sort by relevance score (highest first) and limit results
+            relevantLibraries.sort((a, b) => b.score - a.score);
+            
+            console.log(`🎯 Found ${relevantLibraries.length} relevant libraries, top 5 scores:`, 
+                relevantLibraries.slice(0, 5).map(r => ({ name: r.library.denominazione, score: r.score, reasons: r.reasons })));
+            
+            // Return top 100 most relevant libraries
+            return relevantLibraries.slice(0, 100);
+        }
+
+        // Show all libraries (reset filter)
+        function showAllLibraries() {
+            console.log('🗺️ Showing all libraries - resetting filters');
+            
+            // Reset to show all libraries
+            librariesData = [...allLibrariesData];
+            
+            // Clear any highlights
+            clearMapHighlights();
+            
+            // Update the map
+            displayLibrariesOnMap();
+            
+            // Clear book results
+            const bookResults = document.getElementById('bookResults');
+            if (bookResults) {
+                bookResults.innerHTML = '';
+            }
+            
+            // Show notification
+            showNotification('🗺️ Mostrate tutte le biblioteche', 'info', 2000);
+            
+            console.log('✅ Reset completed, showing all libraries');
+        }
+        
+        // Clear any map highlighting
+        function clearMapHighlights() {
+            console.log('Clearing map highlights...');
+            if (currentMarkers && currentMarkers.length > 0) {
+                currentMarkers.forEach(marker => {
+                    // Reset marker to original style
+                    if (marker.setStyle) {
+                        marker.setStyle({
+                            fillColor: '#3498db',
+                            color: '#2980b9'
+                        });
+                    }
+                });
+            }
+        }
+        
+        // Highlight libraries on the map
+        function highlightLibrariesOnMap(relevantLibraries) {
+            relevantLibraries.forEach((item, index) => {
+                const marker = item.marker;
+                
+                // Change marker color to highlight
+                marker.setIcon(L.divIcon({
+                    className: 'custom-marker highlighted-library',
+                    html: `<div style="background: #ff4444; color: white; border-radius: 50%; width: 12px; height: 12px; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: bold; border: 2px solid white; box-shadow: 0 0 5px rgba(255,68,68,0.5);">${index + 1}</div>`,
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8]
+                }));
+                
+                // Add to highlighted list for cleanup
+                if (!window.highlightedMarkers) {
+                    window.highlightedMarkers = [];
+                }
+                window.highlightedMarkers.push(marker);
+            });
+        }
+        
+        // Clear map highlights
+        function clearMapHighlights() {
+            if (window.highlightedMarkers) {
+                window.highlightedMarkers.forEach(marker => {
+                    // Restore original marker
+                    marker.setIcon(L.divIcon({
+                        className: 'custom-marker',
+                        html: '<div style="background: #4285f4; border-radius: 50%; width: 8px; height: 8px; border: 2px solid white;"></div>',
+                        iconSize: [12, 12],
+                        iconAnchor: [6, 6]
+                    }));
+                });
+                window.highlightedMarkers = [];
+            }
+        }
+        
+        // Show info about highlighted libraries
+        function showLibraryHighlightInfo(relevantLibraries, bookTitle) {
+            const resultsElement = document.getElementById('bookResults');
+            
+            const infoHtml = `
+                <div style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; margin: 10px 0; border-radius: 5px;">
+                    <h5>📍 Biblioteche evidenziate per "${bookTitle}"</h5>
+                    <p>Trovate <strong>${relevantLibraries.length}</strong> biblioteche che probabilmente hanno questo libro:</p>
+                    <div style="max-height: 200px; overflow-y: auto;">
+                        ${relevantLibraries.slice(0, 10).map((item, index) => `
+                            <div style="margin: 5px 0; padding: 5px; background: white; border-radius: 3px;">
+                                <strong>${index + 1}.</strong> ${item.library.denominazione || 'Nome non disponibile'}
+                                <br><small style="color: #666;">${item.library.comune || 'Comune non disponibile'}, ${item.library.provincia || 'Provincia non disponibile'}</small>
+                            </div>
+                        `).join('')}
+                        ${relevantLibraries.length > 10 ? `<p style="text-align: center; font-style: italic; color: #666;">...e altre ${relevantLibraries.length - 10} biblioteche evidenziate sulla mappa</p>` : ''}
+                    </div>
+                    <button onclick="clearMapHighlights()" style="margin-top: 10px; padding: 5px 10px; background: #dc3545; color: white; border: none; border-radius: 3px; cursor: pointer;">
+                        Rimuovi evidenziazioni
+                    </button>
+                </div>
+            `;
+            
+            // Add the info at the top of the results
+            resultsElement.innerHTML = infoHtml + resultsElement.innerHTML;
+        }
+        
+        // Filter libraries based on form inputs with debouncing
+        // Immediate filter function for testing
+        function performFilterImmediate(query) {
+            console.log('🚀 IMMEDIATE FILTER START:', query);
+            console.log('🚀 Data available:', allLibrariesData ? allLibrariesData.length : 'NO DATA');
+            
+            if (!allLibrariesData || allLibrariesData.length === 0) {
+                console.error('❌ No data available for filtering');
+                return;
+            }
+            
+            // Clear existing markers immediately
+            console.log('🧹 Clearing markers...');
+            markerClusterGroup.clearLayers();
+            currentMarkers = [];
+            
+            const queryLower = query.toLowerCase().trim();
+            let filteredLibraries;
+            
+            if (queryLower === '') {
+                // Show all libraries if no query
+                filteredLibraries = [...allLibrariesData];
+                console.log('🔍 Empty query - showing all libraries:', filteredLibraries.length);
+            } else {
+                // Filter libraries
+                filteredLibraries = allLibrariesData.filter(library => {
+                    if (!library) return false;
+                    
+                    const name = (library.denominazione || '').toLowerCase();
+                    const city = (library.comune || '').toLowerCase();
+                    
+                    return name.includes(queryLower) || city.includes(queryLower);
+                });
+                console.log('🔍 Filtered libraries for "' + query + '":', filteredLibraries.length);
+            }
+            
+            // Update global librariesData
+            librariesData = filteredLibraries;
+            
+            // Display on map immediately
+            console.log('🗺️ Updating map with filtered libraries...');
+            displayLibrariesOnMap();
+            
+            console.log('🚀 IMMEDIATE FILTER COMPLETE');
+        }
+
+        let filterTimeout;
+        function filterLibraries() {
+            console.log('🎯 ===== filterLibraries() CALLED =====');
+            console.log('🎯 Time:', new Date().toLocaleTimeString());
+            console.log('🎯 allLibrariesData available:', !!allLibrariesData);
+            console.log('🎯 allLibrariesData length:', allLibrariesData ? allLibrariesData.length : 'N/A');
+            
+            // Check if data is loaded
+            if (!allLibrariesData || allLibrariesData.length === 0) {
+                console.warn('⚠️ filterLibraries called but data not yet loaded. Skipping filter.');
+                console.warn('⚠️ allLibrariesData:', allLibrariesData);
+                return;
+            }
+            
+            // Get current query value for logging
+            const currentQuery = document.getElementById('libraryQuery');
+            console.log('🎯 Current query value:', currentQuery ? currentQuery.value : 'NO ELEMENT');
+            
+            // Debounce rapid filter changes
+            clearTimeout(filterTimeout);
+            filterTimeout = setTimeout(() => {
+                console.log('🎯 ===== DEBOUNCE TIMEOUT REACHED =====');
+                console.log('🎯 Calling performFilter()');
+                performFilter();
+            }, 300);
+        }
+        
+        function performFilter() {
+            const query = document.getElementById('libraryQuery').value.toLowerCase().trim();
+            const region = document.getElementById('regionFilter').value;
+            const province = document.getElementById('provinceFilter').value;
+            const type = document.getElementById('typeFilter').value;
+            
+            console.log('=== FILTERING DEBUG ===');
+            console.log('🔍 Performing filter with:', { query, region, province, type });
+            console.log('📊 allLibrariesData exists:', !!allLibrariesData);
+            console.log('📊 allLibrariesData length:', allLibrariesData ? allLibrariesData.length : 'undefined');
+            console.log('📊 librariesData before filter:', librariesData ? librariesData.length : 'undefined');
+            
+            if (!allLibrariesData || allLibrariesData.length === 0) {
+                console.warn('⚠️ No libraries data available for filtering');
+                return;
+            }
+            
+            console.log('🧹 Clearing existing markers immediately...');
+            markerClusterGroup.clearLayers();
+            currentMarkers = [];
+            
+            showLoadingIndicator(true);
+            
+            console.log('Filtering libraries...', { query, region, province, type });
+            console.log('Total libraries before filter:', allLibrariesData.length);
+            
+            let filteredCount = 0;
+            librariesData = allLibrariesData.filter(library => {
+                // Ensure library has basic properties
+                if (!library) {
+                    console.warn('Found null/undefined library');
+                    return false;
+                }
+                
+                // Text search in name or city - if no query, show all
+                if (query && query.trim() !== '') {
+                    const libraryName = (library.denominazione || '').toLowerCase();
+                    const cityName = (library.comune || '').toLowerCase();
+                    const queryLower = query.toLowerCase();
+                    
+                    const nameMatch = libraryName.includes(queryLower);
+                    const cityMatch = cityName.includes(queryLower);
+                    
+                    if (!nameMatch && !cityMatch) {
+                        return false;
+                    }
+                    
+                    if (filteredCount < 3) {
+                        console.log(`🎯 Match found: "${library.denominazione}" in "${library.comune}" for query "${query}"`);
+                    }
+                }
+                
+                // Region filter
+                if (region && region.trim() && library.regione !== region) {
+                    return false;
+                }
+                
+                // Province filter
+                if (province && province.trim() && library.provincia !== province) {
+                    return false;
+                }
+                
+                // Type filter
+                if (type && type.trim() && library.tipologiaFunzionale) {
+                    const libraryType = library.tipologiaFunzionale.toLowerCase();
+                    if (!libraryType.includes(type.toLowerCase())) {
+                        return false;
+                    }
+                }
+                
+                filteredCount++;
+                return true;
+            });
+            
+            console.log('🔍 Libraries after filter:', librariesData.length, query ? `for query "${query}"` : '(showing all)');
+            console.log('🗺️ Calling displayLibrariesOnMap() to update map...');
+            console.log('=== END FILTERING DEBUG ===');
+            
+            // Show notification for successful filtering
+            if (query && query.trim() !== '') {
+                showNotification(`🔍 Trovate ${librariesData.length} biblioteche per "${query}"`, 'success', 3000);
+            }
+            
+            // Update map immediately
+            displayLibrariesOnMap();
+            showLoadingIndicator(false);
+        }
+        
+        // Clear all filters
+        function clearFilters() {
+            document.getElementById('libraryQuery').value = '';
+            document.getElementById('regionFilter').value = '';
+            document.getElementById('provinceFilter').value = '';
+            document.getElementById('typeFilter').value = '';
+            
+            librariesData = [...allLibrariesData];
+            displayLibrariesOnMap();
+        }
+        
+        // Populate filter dropdowns
+        function populateFilters() {
+            const regions = [...new Set(allLibrariesData.map(lib => lib.regione))].sort();
+            const regionSelect = document.getElementById('regionFilter');
+            
+            regions.forEach(region => {
+                const option = document.createElement('option');
+                option.value = region;
+                option.textContent = region;
+                regionSelect.appendChild(option);
+            });
+        }
+        
+        // Update province filter based on selected region
+        function updateProvinceFilter() {
+            const selectedRegion = document.getElementById('regionFilter').value;
+            const provinceSelect = document.getElementById('provinceFilter');
+            
+            // Clear existing options
+            provinceSelect.innerHTML = '<option value="">Tutte le province</option>';
+            
+            if (selectedRegion) {
+                const provinces = [...new Set(
+                    allLibrariesData
+                        .filter(lib => lib.regione === selectedRegion)
+                        .map(lib => lib.provincia)
+                )].sort();
+                
+                provinces.forEach(province => {
+                    const option = document.createElement('option');
+                    option.value = province;
+                                       option.textContent = province;
+                    provinceSelect.appendChild(option);
+                });
+            }
+        }
+        
+        // Update statistics panel
+        function updateStatistics() {
+            document.getElementById('visibleLibrariesCount').textContent = librariesData.length;
+            document.getElementById('totalLibrariesCount').textContent = allLibrariesData.length;
+        }
+        
+        // Show error message
+        function showError(message) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error-message';
+            errorDiv.textContent = message;
+            
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.appendChild(errorDiv);
+            
+            setTimeout(() => {
+                errorDiv.remove();
+            }, 5000);
+        }
+        
+        // Show/hide loading indicator
+        // Notification system
+        function showNotification(message, type = 'info', duration = 4000) {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            
+            document.body.appendChild(notification);
+            
+            // Trigger animation
+            setTimeout(() => notification.classList.add('show'), 100);
+            
+            // Auto remove
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => {
+                    if (notification.parentNode) {
+                        notification.parentNode.removeChild(notification);
+                    }
+                }, 300);
+            }, duration);
+        }
+        
+        function showLoadingIndicator(show) {
+            const loadingElement = document.getElementById('mapLoading');
+            if (loadingElement) {
+                loadingElement.style.display = show ? 'block' : 'none';
+            }
+        }
+        
+        // Update loading progress
+        function updateLoadingProgress(percentage) {
+            const progressElement = document.getElementById('loadingProgress');
+            if (progressElement) {
+                progressElement.textContent = `Caricamento mappa: ${percentage}%`;
+            }
+        }
+    </script>
+</body>
+</html>
